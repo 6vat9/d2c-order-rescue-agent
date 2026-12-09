@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D2C Order Rescue Agent</title>
+<meta name="description" content="An agent that catches address-change, cancellation and order-status emails and acts on the order before the courier does. Every decision is shown; anything that costs money goes to one-click approval.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0f0d,#e6f2ec);--mute:light-dark(#4b5852,#9fb5aa);
+--line:light-dark(#d5dfda,#1d3a2e);--em:#00a86b;--emi:light-dark(#00704a,#46d9a0);--emk:light-dark(#e3f6ed,#0a2a1d);
+--pink:light-dark(#f1eeec,#1b1a1a);--pinki:light-dark(#000,#d9d8d7);--card:light-dark(#f5f8f6,#0a1f16);
+--amb:light-dark(#7a4f00,#ffc861);--ambk:light-dark(#fff1cf,#2b2208);--red:light-dark(#a8221b,#ff8a80);--redk:light-dark(#fde6e4,#2e0f0d);
+--blu:light-dark(#1f4fa8,#9dbbff);--bluk:light-dark(#e6eefc,#101c38)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+h1,h2,h3{margin:0;line-height:1.05;text-wrap:balance;font-weight:800}
+h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.02em}
+h2{font-size:clamp(26px,3.4vw,38px);letter-spacing:-.01em;margin-bottom:12px}
+h3{font-size:18px;line-height:1.25;margin-bottom:4px}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:17px;color:var(--mute)}
+a{color:var(--emi)}
+.top{background:var(--em);color:#04140d;padding-bottom:22px}
+.top .lede{color:#063d28}.top a{color:#04140d;font-weight:700}
+.who{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:14px;font-weight:600}
+.console{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(0,1.15fr);border:2px solid var(--ink);background:var(--bg)}
+.col{padding:16px;border-right:2px solid var(--ink)}.col:last-child{border-right:0}
+.lab{font-size:13px;font-weight:700;color:var(--mute);margin:0 0 8px}
+.inbox{display:flex;flex-direction:column;gap:6px;max-height:640px;overflow-y:auto}
+.mail{all:unset;cursor:pointer;display:block;padding:9px 10px;border:1px solid var(--line);background:var(--card);font-size:14px;line-height:1.3}
+.mail b{display:block;font-size:13px}.mail span{color:var(--mute);display:block;margin-top:2px}
+.mail[aria-pressed=true]{border-color:var(--ink);background:var(--emk);box-shadow:inset 4px 0 0 var(--em)}
+.mail:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.mail i{font-style:normal;font-size:12px;font-weight:700;display:inline-block;margin-top:5px;padding:1px 6px}
+label{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;font:16px/1.4 inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:9px 10px;border-radius:0}
+textarea{min-height:230px;resize:vertical}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{font:700 15px/1 inherit;min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--ink);color:var(--bg)}
+.hint{font-size:13px;color:var(--mute);margin-top:8px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--em);background:var(--card)}
+.trace{list-style:none;margin:0;padding:0;counter-reset:s}
+.trace li{counter-increment:s;display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px 10px;padding:8px 0;border-bottom:1px dashed var(--line);animation:in .35s both}
+.trace li::before{content:counter(s);grid-row:span 2;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--card);border:2px solid var(--line)}
+.trace li.ok::before{background:var(--em);border-color:var(--em);color:#04140d}
+.trace li.warn::before{background:var(--ambk);border-color:var(--amb);color:var(--amb)}
+.trace li.stop::before{background:var(--redk);border-color:var(--red);color:var(--red)}
+.trace li.skip{opacity:.45}
+.trace b{font-size:15px}.trace span{font-size:14px;color:var(--mute)}
+@keyframes in{from{opacity:0;transform:translateY(4px)}}
+.out{margin-top:14px;border:2px solid var(--ink)}
+.out .hd{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:10px 12px;font-weight:800}
+.lane-auto{background:var(--em);color:#04140d}.lane-approval{background:var(--ambk);color:var(--amb)}
+.lane-customer{background:var(--bluk);color:var(--blu)}.lane-human{background:var(--pink);color:var(--pinki)}.lane-route{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.out .bd{padding:12px}
+.calls{background:var(--card);border:1px solid var(--line);padding:10px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:0 0 10px;white-space:pre-wrap}
+.reply{white-space:pre-wrap;font-size:14px;background:var(--bg);border-left:4px solid var(--em);padding:8px 12px;margin:0}
+.empty{color:var(--mute);font-size:15px;padding:30px 0}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:2px solid var(--ink);border-top:0}
+.stats div{padding:10px 12px;border-right:1px solid var(--line)}.stats div:last-child{border-right:0}
+.stats b{display:block;font-size:24px;line-height:1.1}.stats span{font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute)}
+td.st{font-weight:700;white-space:nowrap}
+.pinkband{background:var(--pink);color:var(--pinki)}.pinkband h2{color:var(--pinki)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--ink)}
+.grid3>div{padding:16px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.grid3 p{font-size:15px;margin:0}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border:2px solid var(--ink)}
+.calc .in{padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px;align-content:start}
+.calc .res{background:var(--em);color:#04140d;padding:20px}
+.big{font-size:clamp(40px,7vw,72px);font-weight:800;line-height:1;white-space:nowrap}
+.res dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:18px 0 0;font-size:15px}.res dd{margin:0;font-weight:700;text-align:right;white-space:nowrap}
+.plan{list-style:none;margin:0;padding:0;border:2px solid var(--ink)}
+.plan li{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.plan li:last-child{border-bottom:0}.plan .when{font-weight:800}
+.fine{font-size:13px;color:var(--mute);padding:16px max(5vw,16px);border-top:1px solid var(--line)}
+.ver{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.ver span{font-size:13px;font-weight:700;padding:4px 10px;border:2px solid #04140d;white-space:nowrap}.ver span.n{background:#04140d;color:var(--em)}
+.up{display:flex;align-items:flex-start;gap:10px;margin-top:12px;padding:10px 12px;border:2px dashed var(--em);background:var(--emk)}.up input{width:22px;height:22px;flex:none;margin-top:2px}.up label{margin:0;color:var(--ink);font-size:14px;font-weight:500}.up b{display:block;font-size:15px}
+.phone{margin-top:14px;border:2px solid var(--ink);padding:12px;background:var(--card)}
+.phone .pa{font-size:14px;margin:4px 0 8px;padding:8px;background:var(--bg);border:1px solid var(--line)}
+#map{width:100%;height:auto;display:block;touch-action:none;cursor:crosshair;border:1px solid var(--line);background:light-dark(#eef2ef,#0d241a)}
+#pinRes{font-size:14px;margin:8px 0 0}
+@media(max-width:1000px){.console{grid-template-columns:minmax(0,1fr)}.col{border-right:0;border-bottom:2px solid var(--ink)}.col:last-child{border-bottom:0}
+.inbox{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;max-height:none;padding-bottom:6px}.mail{flex:0 0 220px;scroll-snap-align:start}
+.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.calc{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.row2,.calc .in{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.plan li{grid-template-columns:minmax(0,1fr)}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.trace li{animation:none}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+<h1>Catch the address change before the courier does</h1>
+<p class="lede" style="margin-top:12px">A customer notices the wrong address and emails support within minutes. The order ships to the old address anyway, because the warehouse moves faster than a support queue. This agent reads that kind of email and holds, fixes or redirects the order in seconds. Pick an email, change the order's state, and watch every decision it makes.</p>
+<div class="ver"><span>v1.0: 7-step agent</span><span class="n">v1.1: exact map pin</span></div>
+<div class="who"><span>Open source · MIT</span><span>Built by <a href="https://github.com/6vat9">@6vat9</a></span><span><a href="https://github.com/6vat9/d2c-order-rescue-agent">Source and docs on GitHub</a></span><span>All data invented, all systems simulated</span></div>
+</div></header>
+
+<main>
+<section class="band" aria-label="Live console"><div class="wrap">
+<div class="console">
+  <div class="col">
+    <p class="lab">Support inbox · 12 sample emails</p>
+    <div class="inbox" id="inbox"></div>
+  </div>
+  <div class="col">
+    <p class="lab">Email (edit it, or paste your own)</p>
+    <form id="f">
+      <label for="from">From</label><input id="from" autocomplete="off">
+      <label for="subj">Subject</label><input id="subj" autocomplete="off">
+      <label for="body">Message</label><textarea id="body"></textarea>
+      <div class="row2">
+        <div><label for="st">Order state (matched order)</label><select id="st"></select></div>
+        <div><label for="pay">Payment</label><select id="pay"><option value="prepaid">Prepaid</option><option value="cod">Cash on delivery</option></select></div>
+      </div>
+      <div class="up"><input type="checkbox" id="up"><label for="up"><b>Turn on v1.1: confirm the exact spot</b>The agent also sends a one-time map link with the address already filled in. The customer only drops a pin. Adds a step, never holds the order.</label></div>
+      <div class="btns"><button class="go" type="submit">Run the agent</button><button type="button" id="reset">Reset demo data</button></div>
+      <p class="note" id="why"></p>
+      <p class="hint">Change the order state or payment and run it again. Every combination has a defined outcome, and each one is covered by a test.</p>
+    </form>
+  </div>
+  <div class="col">
+    <p class="lab">What the agent did</p>
+    <div id="result"><p class="empty">Pick an email on the left and press <b>Run the agent</b>.</p></div>
+  </div>
+</div>
+<div class="stats" id="stats"></div>
+</div></section>
+
+<section class="band" style="padding-top:0" aria-labelledby="logh"><div class="wrap">
+<h2 id="logh">Audit trail for this session</h2>
+<p class="lede">Every run is logged with what the agent read and what it did, so any decision can be traced back.</p>
+<div class="scroll"><table id="log"><thead><tr><th>Time</th><th>Email</th><th>Order</th><th>Read as</th><th>Outcome</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band pinkband" aria-labelledby="mh"><div class="wrap">
+<h2 id="mh">The rulebook: what happens in every state</h2>
+<p>The reader (rules, or a language model) only reads the email. A fixed policy decides what to do, so the outcome is predictable, testable and auditable.</p>
+<div class="scroll"><table>
+<thead><tr><th>Order state</th><th>Address change</th><th>Cancellation</th></tr></thead>
+<tbody>
+<tr><td class="st">Placed / packed</td><td>Update the address in the order system automatically. A COD order moving to another city also needs a phone OTP.</td><td>Cancel automatically. Start a refund if prepaid.</td></tr>
+<tr><td class="st">Manifested</td><td>Pull it from the pickup manifest, void the label, update the address, issue a new label. Automatic.</td><td>Pull it from the manifest, void the label, cancel, refund. Automatic.</td></tr>
+<tr><td class="st">In transit</td><td>Same city: courier address-change request, and hold at the hub if the courier refuses. Different city: return and reship, sent for one-click approval.</td><td>Return-to-origin request, sent for approval. Refund when the parcel is back.</td></tr>
+<tr><td class="st">Out for delivery</td><td>Same city: reattempt at the new address via the failed-delivery flow. Different city: return and reship with approval.</td><td>Return to origin, with approval.</td></tr>
+<tr><td class="st">Delivered</td><td>No automatic action. A person checks proof of delivery with the courier.</td><td>Goes to the return policy, handled by a person.</td></tr>
+<tr><td class="st">Returning / cancelled</td><td>Reship to the new address once received, with approval. If cancelled, offer to reorder.</td><td>Reply with the current status. Nothing to do.</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" aria-labelledby="gh"><div class="wrap">
+<h2 id="gh">Guardrails, so it can't be gamed or go wrong</h2>
+<div class="grid3">
+<div><h3>Only the owner can change an order</h3><p>A sender who isn't on the order gets nothing changed. The real customer gets an OTP by SMS and email. This blocks parcel-hijack emails like sample 5.</p></div>
+<div><h3>Hold first, ask later</h3><p>If the new address is incomplete or not serviceable, dispatch pauses for 2 hours while the customer fills the gap. The order never ships to the wrong place while waiting.</p></div>
+<div><h3>Money needs a person</h3><p>Anything that costs money, like a return plus reshipment, goes to a one-click approval queue with the reply already drafted.</p></div>
+<div><h3>No double actions</h3><p>A repeat email on the same thread ("did this go through??") gets the earlier outcome restated, not a second change.</p></div>
+<div><h3>COD risk check</h3><p>A COD order moving to a new city is a classic RTO pattern. It needs OTP confirmation before anything changes.</p></div>
+<div><h3>Unsure means human</h3><p>Unclear intent, conflicting asks (cancel <i>and</i> change address) or complaints go to a person with the context and a draft reply ready.</p></div>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0" aria-labelledby="ch"><div class="wrap">
+<h2 id="ch">What it could be worth</h2>
+<p class="lede">Every input is an assumption. Replace them with your own numbers and the result updates.</p>
+<div class="calc">
+  <div class="in" id="calcIn"></div>
+  <div class="res" aria-live="polite">
+    <div style="font-weight:700;font-size:15px">Estimated monthly value</div>
+    <div class="big" id="cTotal">₹0</div>
+    <dl id="cDl"></dl>
+    <p style="font-size:13px;margin-top:14px;color:#063d28">Not counted: repeat purchases saved and fewer 1-star reviews. Those are often the bigger number.</p>
+  </div>
+</div>
+</div></section>
+
+<section class="band pinkband" aria-labelledby="ph"><div class="wrap">
+<h2 id="ph">Roadmap</h2>
+<p>The agent is the easy part. What makes it work in production is the rulebook, the courier rules, the fraud checks and weekly tuning against real tickets.</p>
+<ol class="plan">
+<li><span class="when">Connect</span><span>Read-only links to the help desk, order system and courier tracking. Tag two weeks of real tickets by intent to find the top automatable requests.</span></li>
+<li><span class="when">Shadow mode</span><span>The agent drafts, the support team approves. Track accuracy per intent and switch on the automatic lane only where it clears the bar the brand sets.</span></li>
+<li><span class="when">Courier SLA scorecard</span><span>Delivery time, failed-delivery and RTO rates by courier and pincode, reviewed weekly with each courier partner.</span></li>
+<li><span class="when">Courier invoice audit</span><span>Billed weight and zone checked against the manifest, to recover overcharges. Plus COD RTO-risk scoring at checkout.</span></li>
+</ol>
+</div></section>
+</main>
+<p class="fine">Independent open-source prototype. All brands, people, orders, addresses and emails here are invented sample data, and every integration (order system, warehouse, courier, OTP, maps) is simulated in this page.</p>
+
+<script type="module">
+import { extract, decide, STATES, LANES, inr, estimateMonthlyValue } from './src/engine.js';
+import { EMAILS, DEMO_TODAY, freshOrders, freshThreads } from './src/sample-data.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const now = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+const GEO = { '560': [12.97, 77.59], '600': [13.08, 80.27], '500': [17.44, 78.38], '411': [18.56, 73.91], '400': [19.07, 72.87], '380': [23.02, 72.57], '122': [28.45, 77.02], '110': [28.61, 77.2], '734': [26.72, 88.39] };
+
+let ORD, THREADS, cur = EMAILS[0], runs = [], laneOf = {};
+$('#st').innerHTML = Object.entries(STATES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+
+function reset() {
+  ORD = freshOrders(); THREADS = freshThreads(); runs = []; laneOf = {};
+  renderInbox(); renderStats(); renderLog(); load(cur);
+  $('#result').innerHTML = '<p class="empty">Demo data reset. Pick an email and press <b>Run the agent</b>.</p>';
+}
+function renderInbox() {
+  $('#inbox').innerHTML = EMAILS.map((s) => { const l = laneOf[s.id]; return `<button class="mail" type="button" data-id="${s.id}" aria-pressed="${s === cur}"><b>${s.id}. ${esc(s.from)}</b><span>${esc(s.subject)}</span>${l ? `<i class="lane-${l}">${esc(LANES[l])}</i>` : ''}</button>`; }).join('');
+}
+function load(s) {
+  cur = s; $('#from').value = s.from; $('#subj').value = s.subject; $('#body').value = s.body; $('#why').textContent = s.note;
+  const o = s.order && ORD[s.order]; if (o) { $('#st').value = o.status; $('#pay').value = o.pay; }
+  renderInbox();
+}
+$('#inbox').addEventListener('click', (e) => { const b = e.target.closest('.mail'); if (b) load(EMAILS.find((s) => s.id == b.dataset.id)); });
+
+function mapSvg() {
+  let s = '';
+  for (let x = 0; x < 8; x++) for (let y = 0; y < 6; y++) { if (x >= 5 && y <= 1) continue; s += `<rect x="${8 + x * 40}" y="${8 + y * 36}" width="32" height="28" rx="2" fill="light-dark(#dfe6e2,#163a2a)"/>`; }
+  return `<svg id="map" viewBox="0 0 320 220" role="img" aria-label="Simulated map. Tap or drag to place the pin.">${s}
+  <rect x="208" y="8" width="112" height="64" fill="light-dark(#c6ecd8,#0f4a31)"/><text x="264" y="44" text-anchor="middle" font-size="11" fill="light-dark(#2f6b4d,#8fd9b3)">Park</text>
+  <path d="M0 150 C60 140 90 190 160 186 S260 150 320 170" stroke="light-dark(#a9c9ec,#1f3f66)" stroke-width="9" fill="none"/>
+  <line x1="0" y1="80" x2="320" y2="80" stroke="light-dark(#fff,#2a5340)" stroke-width="6"/><line x1="124" y1="0" x2="124" y2="220" stroke="light-dark(#fff,#2a5340)" stroke-width="6"/>
+  <circle cx="160" cy="110" r="70" fill="none" stroke="var(--em)" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <g id="pinG" transform="translate(160 110)"><ellipse cx="0" cy="2" rx="7" ry="2.5" fill="rgba(0,0,0,.25)"/><path d="M0 0 C-3 -9 -11 -14 -11 -22 A11 11 0 1 1 11 -22 C11 -14 3 -9 0 0Z" fill="var(--em)" stroke="#04140d" stroke-width="1.5"/><circle cx="0" cy="-22" r="4" fill="#fff"/></g></svg>`;
+}
+
+$('#f').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const email = { from: $('#from').value.trim().toLowerCase(), subject: $('#subj').value, body: $('#body').value };
+  email.thread = email.body === cur.body ? cur.thread : 'T-custom-' + Date.now();
+  const t0 = performance.now();
+  const x = extract(email.subject, email.body);
+  const target = (x.orderId && ORD[x.orderId]) || (cur.order && ORD[cur.order]);
+  if (target) { target.status = $('#st').value; target.pay = $('#pay').value; }
+  const r = decide({ email, extracted: x, orders: ORD, threads: THREADS, options: { pinStep: $('#up').checked, today: DEMO_TODAY, now,
+    pinLink: (id) => `https://track.example.com/pin/${id}-${Math.random().toString(36).slice(2, 6)}` } });
+  const ms = Math.max(1, Math.round(performance.now() - t0));
+  if (r.threadRecord) THREADS[r.threadRecord.thread] = r.threadRecord;
+  if (r.orderId && ORD[r.orderId]) { $('#st').value = ORD[r.orderId].status; $('#pay').value = ORD[r.orderId].pay; }
+  laneOf[cur.id] = r.lane;
+  runs.unshift({ t: now(), from: email.from, order: r.orderId || '—', read: x.intents.join(', ') || 'unclear', lane: r.lane, sum: r.summary });
+  const res = $('#result');
+  res.innerHTML = `<ol class="trace">${r.steps.map((st, i) => `<li class="${st.st}" style="animation-delay:${i * 80}ms"><b>${esc(st.k)}</b><span>${esc(st.d)}</span></li>`).join('')}</ol>
+  <div class="out"><div class="hd lane-${r.lane}"><span>${esc(LANES[r.lane])}</span><span style="font-weight:500">decided in ${ms} ms</span></div><div class="bd">
+  <p class="lab">System calls${r.lane === 'approval' ? ' (run after approval)' : ''}</p><pre class="calls">${esc(r.actions.join('\n') || 'None')}</pre>
+  <p class="lab">Reply to the customer</p><p class="reply" id="rep">${esc(r.reply)}</p><div class="btns"><button type="button" id="cp">Copy reply</button></div></div></div>`;
+  if (r.pin) showPin(res, r.pin);
+  renderInbox(); renderStats(); renderLog();
+});
+
+function showPin(res, c) {
+  const box = document.createElement('div'); box.className = 'phone';
+  box.innerHTML = `<p class="lab">Customer's view of the pin link (simulated map)</p><b>Confirm your delivery spot</b><p class="pa">Order #${esc(c.id)} · ${esc(c.addr)}</p>${mapSvg()}<p class="hint">Drag the pin or tap the map. The dashed circle is the pincode area.</p><div class="btns"><button type="button" class="go" id="pinOk">Confirm this spot</button></div><p id="pinRes" aria-live="polite"></p>`;
+  res.appendChild(box);
+  const svg = box.querySelector('#map'), g = box.querySelector('#pinG'); let P = { x: 160, y: 110 }, down = false;
+  const pt = (e) => { const m = svg.getScreenCTM(); if (!m) return P; const q = svg.createSVGPoint(); q.x = e.clientX; q.y = e.clientY; const v = q.matrixTransform(m.inverse()); return { x: Math.min(316, Math.max(4, v.x)), y: Math.min(216, Math.max(26, v.y)) }; };
+  const mv = (e) => { P = pt(e); g.setAttribute('transform', `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)})`); };
+  svg.addEventListener('pointerdown', (e) => { down = true; try { svg.setPointerCapture(e.pointerId); } catch (_) {} mv(e); });
+  svg.addEventListener('pointermove', (e) => { if (down) mv(e); }); svg.addEventListener('pointerup', () => (down = false));
+  box.querySelector('#pinOk').addEventListener('click', () => {
+    const u = 2 / 70, dx = (P.x - 160) * u, dy = (P.y - 110) * u, km = Math.hypot(dx, dy), b = GEO[c.pin.slice(0, 3)] || [20.59, 78.96];
+    const lat = (b[0] - dy / 111).toFixed(5), lng = (b[1] + dx / (111 * Math.cos(b[0] * Math.PI / 180))).toFixed(5), ok = km <= 2;
+    const li = [...res.querySelectorAll('.trace li')].find((l) => l.querySelector('b').textContent === 'Confirm the exact spot');
+    if (li) { li.className = ok ? 'ok' : 'warn'; li.querySelector('span').textContent = ok ? `Pin received: ${lat}, ${lng}, ${km.toFixed(1)} km from the pincode centre. Attached to the shipment for the rider.` : `Pin is ${km.toFixed(1)} km from pincode ${c.pin}. Doesn't match the typed address, so the agent asks the customer to recheck and keeps the typed address meanwhile.`; }
+    const calls = res.querySelector('.calls'); if (calls) calls.textContent += ok ? `\nCourier.attachCoordinates("${c.awb === '—' ? 'next AWB' : c.awb}", ${lat}, ${lng})  // pin verified` : '\nHelpdesk.reply(template:"pin_mismatch_recheck")';
+    box.querySelector('#pinRes').textContent = ok ? 'Saved. The rider will see this exact spot.' : 'That spot looks far from your pincode. Please check and drop the pin again.';
+  });
+}
+
+$('#result').addEventListener('click', (e) => { if (e.target.id === 'cp') navigator.clipboard.writeText($('#rep').textContent).then(() => (e.target.textContent = 'Copied'), () => (e.target.textContent = 'Copy not allowed here')); });
+$('#reset').addEventListener('click', reset);
+
+function renderStats() {
+  const c = (l) => runs.filter((r) => r.lane === l).length, n = runs.length;
+  const items = [[n, 'emails run'], [n ? Math.round(c('auto') / n * 100) + '%' : '—', 'resolved automatically'], [c('approval'), 'sent for approval'], [c('customer'), 'waiting on customer'], [c('human') + c('route'), 'to a person or routed']];
+  $('#stats').innerHTML = items.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+function renderLog() {
+  $('#log tbody').innerHTML = runs.length ? runs.map((r) => `<tr><td>${esc(r.t)}</td><td>${esc(r.from)}</td><td>${esc(r.order)}</td><td>${esc(r.read)}</td><td><b>${esc(LANES[r.lane])}</b> · ${esc(r.sum)}</td></tr>`).join('') : '<tr><td colspan="5" style="color:var(--mute)">Nothing run yet.</td></tr>';
+}
+
+const CI = [['orders', 'Own-site orders per month', 150000], ['ratePct', 'Orders with an address-change request (%)', 1.5], ['missPct', 'Of those, missed today before dispatch (%)', 40], ['catchPct', 'Of the misses, caught by the agent (%)', 70], ['failCost', 'Cost of one failed delivery and return (₹)', 150], ['minutes', 'Agent minutes per such ticket', 6], ['autoPct', 'Tickets the agent fully handles (%)', 60], ['hourCost', 'Support cost per hour (₹)', 300]];
+$('#calcIn').innerHTML = CI.map(([k, l, v]) => `<div><label for="c-${k}">${esc(l)}</label><input id="c-${k}" type="number" min="0" step="any" value="${v}" inputmode="decimal"></div>`).join('');
+const calc = () => {
+  const g = (k) => Math.max(0, parseFloat($('#c-' + k).value) || 0);
+  const v = estimateMonthlyValue(Object.fromEntries(CI.map(([k]) => [k, g(k)])));
+  $('#cTotal').textContent = inr(v.total);
+  $('#cDl').innerHTML = [['Address-change requests', Math.round(v.requests).toLocaleString('en-IN')], ['Wrong-address deliveries avoided', Math.round(v.avoided).toLocaleString('en-IN')], ['Shipping and return cost saved', inr(v.shipping)], ['Support hours freed', Math.round(v.hours).toLocaleString('en-IN')], ['Support cost freed', inr(v.staff)]].map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('');
+};
+$('#calcIn').addEventListener('input', calc); calc();
+
+reset(); load(EMAILS[0]);
+$('#result').innerHTML = '<p class="empty">Email 1 is the case that started this: an address-change email minutes after ordering. Press <b>Run the agent</b> to see what should have happened.</p>';
+</script>
+</body>
+</html>
